@@ -162,7 +162,7 @@ DeFormer-S.
 
 GPU memory does not grow with input length: songs are processed one window at
 a time. Host RAM does grow, about 0.25 GB per minute of audio for the 12 output
-stems; [issue 4](https://github.com/openmirlab/deformer-infer/issues/4) tracks
+stems; [issue 6](https://github.com/openmirlab/deformer-infer/issues/6) tracks
 streaming them to disk for very long inputs.
 
 ## Memory profiles and precision
