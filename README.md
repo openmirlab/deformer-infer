@@ -129,6 +129,42 @@ deformer-infer --cache-info --model m          # where the weights resolve; noth
 deformer-infer --download-only --model s       # fetch and verify, then exit
 ```
 
+## How the memory was reduced
+
+Upstream DeFormer folds the 12 stems and every frequency row of the
+spectrogram into one large batch. As a result, a single 4-second window needs
+more than a 24 GB GPU has: the first decoder fusion layer alone needs over
+22.6 GB. This package changes neither the model nor its arithmetic. It changes
+how the model's independent rows are grouped and when intermediate buffers are
+freed. Each step below was checked to keep outputs bit-identical to upstream on
+the recorded stack.
+
+DeFormer-M, bf16, one 4-second window, peak memory allocated by PyTorch on an
+RTX 4090. Each step adds to the ones above it:
+
+| Step | What changes | Peak |
+|---|---|---:|
+| Unmodified upstream | — | out of memory |
+| 1 | Decoder fusion layers run three stems at a time instead of all twelve | 14.8 GB |
+| 2 | De-Mix attention runs in groups of 32 rows; fusion runs one stem at a time | 9.4 GB |
+| 3 | Attention in 6 groups; the MLP in 6 stem groups, written back in upstream's memory layout | 7.3 GB |
+| 4 | Parameters frozen, so autocast keeps no cached weight copies; Linear/Conv weights stored in bf16, the precision autocast casts them to anyway | 6.8 GB |
+| 5 (`exact`) | Each attention group's input is cut from a slice instead of a full reshaped copy; every De-Mix block's input is freed as soon as it is used (24 attention groups); the decoder reads the shared encoder skip instead of copying it 12 times | **5.0 GB** |
+| `lowest` (opt-in) | The whole decoder runs one stem at a time | 4.1 GB, outputs differ by a median 0.11% |
+
+Compared with step 1, the first configuration that fits, the `exact` profile
+cuts the process's GPU memory from 20.9 GB to 6.7 GB on DeFormer-M (68% less)
+and from 13.9 GB to 5.9 GB on DeFormer-S (58% less). It is also slightly
+faster: 3.19 s instead of 3.39 s per window, because less memory is moved.
+Asking for only some stems (`stems=[...]`) skips decoding the others, still
+bit-identical: one stem takes about 14% less time on DeFormer-M and 32% less on
+DeFormer-S.
+
+GPU memory does not grow with input length: songs are processed one window at
+a time. Host RAM does grow, about 0.25 GB per minute of audio for the 12 output
+stems; [issue 4](https://github.com/openmirlab/deformer-infer/issues/4) tracks
+streaming them to disk for very long inputs.
+
 ## Memory profiles and precision
 
 `profile` chooses how the model is executed; `precision` chooses its arithmetic.
