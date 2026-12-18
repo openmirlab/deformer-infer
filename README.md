@@ -1,0 +1,253 @@
+# deformer-infer
+
+> **Installation:** `pip install "deformer-infer @ git+https://github.com/openmirlab/deformer-infer.git"`
+> OpenMIRLab distributes through GitHub; there is no PyPI release.
+
+**Memory-efficient, inference-only packaging of Meta's DeFormer 12-stem music source separation.**
+
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![PyTorch 2.6+](https://img.shields.io/badge/PyTorch-2.6+-red.svg)](https://pytorch.org/)
+[![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg)](LICENSE)
+
+> **Non-commercial only.** DeFormer's code and weights are licensed CC BY-NC 4.0 by
+> Meta Platforms, Inc. This package inherits that licence. Commercial use needs
+> separate permission from the rights holder.
+
+## Why this exists
+
+[DeFormer](https://github.com/facebookresearch/DeFormer) (Or Tal and Yossi Adi,
+Meta) separates a stereo mix into 12 instrument-family stems: drums, bass,
+vocals, piano, acoustic guitar, electric guitar, wind, pitched percussion, keys,
+sitar, sound effects and strings. Its release was evaluated on 80 GB H100 GPUs,
+and its reference inference code does not fit a 24 GB consumer GPU: on an RTX
+4090 even the smaller DeFormer-S runs out of memory on a single 4-second window,
+because the decoder runs all 12 stems at full frequency resolution as one batch.
+
+deformer-infer reprovides the inference path as an installable package and runs
+the same network in about 5 GB. The model code is the upstream code, byte for
+byte; what changes is how the model's independent rows are batched and when
+buffers are freed. The default `exact` profile is bit-identical to the upstream
+model on the recorded stack (see [Accuracy and verification](#accuracy-and-verification)).
+It adds pinned, SHA-256-verified checkpoint download, a load-once session, a CLI,
+and WAV or FLAC output.
+
+## Acknowledgments
+
+- **[DeFormer](https://github.com/facebookresearch/DeFormer)** by Or Tal and Yossi Adi, Meta Platforms, Inc.: the model, its training, and the reference inference code vendored unmodified under `src/deformer_infer/upstream/`.
+- **[facebook/DeFormer on Hugging Face](https://huggingface.co/facebook/DeFormer)**: the released DeFormer-S and DeFormer-M checkpoints, downloaded at runtime from Meta's repository.
+- **[The DeFormer paper on arXiv](https://arxiv.org/abs/2612.27220)**: the method this package runs.
+
+## Citation
+
+If you use this package, cite the DeFormer paper:
+
+```bibtex
+@misc{tal2026deformer,
+  title         = {DeFormer: Latent-Based Music Source Separation Beyond Four Stems},
+  author        = {Tal, Or and Adi, Yossi},
+  year          = {2026},
+  eprint        = {2612.27220},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SD},
+  url           = {https://arxiv.org/abs/2612.27220}
+}
+```
+
+This entry was built from the arXiv record (v1, submitted 16 Dec 2026). The
+upstream README also gives a conference-style entry; use whichever your venue
+requires.
+
+## Features
+
+- **12 stems** in a fixed order: `drums, bass, vocals, piano, ac_guitar, e_guitar, wind, pitched_perc, keys, sitar, sfx, strings`.
+- **About 5 GB of GPU memory** for DeFormer-M (4.3 GB for DeFormer-S) with outputs bit-identical to the upstream model.
+- **DeFormer-S and DeFormer-M**, chosen with `model="s"` or `model="m"`.
+- **Two precisions:** `bf16` (the upstream release behaviour, default) and `fp32` (full precision).
+- **Pinned weights:** downloads from Meta's Hugging Face repository at a fixed revision, verified against recorded SHA-256 digests.
+- **A load-once session** (`DeFormerSession`) and a one-shot `separate()`.
+- **Output** as float32 WAV, or 16/24-bit FLAC that refuses to clip.
+- **A machine-readable result declaration** (`deformer_infer.semantics()`).
+
+## Scope
+
+In scope: inference for the released DeFormer-S and DeFormer-M checkpoints on
+CUDA and CPU, whole-song overlap-add, checkpoint download and caching, and audio
+I/O.
+
+Out of scope, permanently:
+
+- Training, adversarial fine-tuning, evaluation metrics, datasets and experiment tooling.
+- Bundling or re-hosting the weights.
+- Apple MPS and MLX backends (`device="mps"` raises an error).
+
+CPU inference works, as it does upstream, but it is slow (about 140 s per
+4-second window for DeFormer-S on one desktop CPU) and is not optimized.
+
+## Install
+
+```bash
+pip install "deformer-infer @ git+https://github.com/openmirlab/deformer-infer.git"
+# or with uv
+uv pip install "deformer-infer @ git+https://github.com/openmirlab/deformer-infer.git"
+```
+
+The weights are gated. Accept the access form on
+[huggingface.co/facebook/DeFormer](https://huggingface.co/facebook/DeFormer)
+once, then log in with `hf auth login` (or set `HF_TOKEN`).
+
+## Quick Start
+
+```python
+from deformer_infer import DeFormerSession
+
+with DeFormerSession("m") as session:            # first use downloads and verifies the weights
+    result = session.infer("song.wav")           # {stem: [2, N] float32 tensor} at the input's rate
+    result.save("separated/song")                # separated/song/drums.wav, ... (float32 WAV)
+
+    vocals_only = session.infer("other.wav", stems=["vocals", "keys"])
+    vocals_only.save("separated/other", fmt="flac24", gain_db=-3.0)
+```
+
+The session loads the model once and reuses it for every `infer()` call.
+`separate("song.wav")` is the one-shot form: it loads, separates and frees the
+model on every call.
+
+From the command line:
+
+```bash
+deformer-infer song.wav other.wav -o separated/ --model m --format flac24
+deformer-infer --cache-info --model m          # where the weights resolve; nothing is downloaded
+deformer-infer --download-only --model s       # fetch and verify, then exit
+```
+
+## Memory profiles and precision
+
+`profile` chooses how the model is executed; `precision` chooses its arithmetic.
+
+| `profile` | What it does | Outputs |
+|---|---|---|
+| `exact` (default) | Runs the model's independent rows in smaller groups and frees buffers early | Bit-identical to upstream on the recorded stack |
+| `lowest` | Also runs the decoder one stem at a time | About 0.8 GB less on DeFormer-M; outputs differ from upstream by a median 0.11% (relative RMS) |
+| `reference` | The upstream code path unchanged | Needs about 21 GB for DeFormer-M |
+
+| `precision` | Meaning |
+|---|---|
+| `bf16` (default) | The upstream release behaviour: bf16 autocast between fp32 STFT and iSTFT on CUDA. CPU runs fp32, as upstream does. |
+| `fp32` | fp32 throughout, with TF32 disabled. About 2.4 times slower. It is more precise arithmetic, not a better-trained model. |
+
+Measured on an RTX 4090 (torch 2.9.1+cu128), one 4-second window, median of
+three interleaved rounds:
+
+| Model | Profile / precision | Peak allocated | Process GPU memory | Time per window |
+|---|---|---:|---:|---:|
+| DeFormer-M | upstream-equivalent reference | 14.8 GB | 20.9 GB | 3.39 s |
+| DeFormer-M | `exact` / bf16 | 5.0 GB | 6.7 GB | 3.19 s |
+| DeFormer-M | `lowest` / bf16 | 4.1 GB | 5.8 GB | 3.18 s |
+| DeFormer-M | `exact` / fp32 | 7.2 GB | 11.1 GB | 7.60 s |
+| DeFormer-S | `exact` / bf16 | 4.3 GB | 5.9 GB | 1.15 s |
+| DeFormer-S | `exact` / fp32 | 6.3 GB | 10.3 GB | 2.65 s |
+
+Windows overlap by half, so a song costs about two window-times per 4 seconds of
+audio. A 270-second song took 156 s with DeFormer-S and about 430 s with
+DeFormer-M. These figures come from one GPU; other GPUs need their own
+measurement.
+
+## Accuracy and verification
+
+The unmodified model does not fit a 24 GB GPU, so equality with upstream was
+established in steps. Each upstream layer was rerun alone, unbatched and
+batched, on real captured inputs. Where a whole layer did not fit, each matrix
+multiply, normalization and attention call was checked instead. All were
+bit-identical. The `exact` profile then matched that reference on every window
+of four songs and two synthetic edge cases (226 windows each for S and M).
+
+Two lessons from that work are encoded in the code. The way intermediate results
+are laid out in memory changes later kernel results, so `exact` keeps upstream's
+layouts. The number of row groups also matters, so the group counts are fixed to
+the measured ones.
+
+Bit-identity holds for the recorded torch/cuDNN/GPU combination. On other stacks
+`exact` remains mathematically equivalent, and `tests/test_golden.py` is the
+check (it skips with a reason when the stack differs).
+
+bf16 and fp32 differ from each other by a median 0.75% relative RMS, and much
+more on very quiet stems. The 0.11% difference of `lowest` is inside that
+spread, but it is still reported as accuracy-affecting.
+
+## Output and result semantics
+
+Each stem is a `[2, N]` float32 tensor with the input's sample rate and length.
+Sample *n* of every stem corresponds to sample *n* of the input. A mono input is
+duplicated to stereo. Inputs that are not 44.1 kHz are resampled for the model
+and each stem is resampled back. Stems are independent estimates and are not
+guaranteed to sum to the input. `deformer_infer.semantics()` returns the full
+declaration as JSON-serializable data. `result.execution` records the effective
+model, profile, precision, device and timing.
+
+Integer formats (`flac16`, `flac24`) raise an error instead of clipping when a
+stem exceeds full scale; pass `gain_db` (for example `-3.0`) to attenuate.
+
+## What this project will NEVER bundle
+
+Model weights are never bundled or committed. They are downloaded at runtime from
+Meta's repository and verified against `src/deformer_infer/config/checkpoints.toml`.
+
+### Where weights live
+
+Resolution order:
+
+1. An explicit `checkpoint_path=` (CLI `--checkpoint`). It is verified only when `checkpoint_sha256=` is given.
+2. A manually placed file in the cache root: `<cache root>/deformer_s.pt` or `<cache root>/deformer_m.pt`.
+3. The Hugging Face cache inside the cache root, at the pinned revision.
+
+The cache root is `cache_dir=` (CLI `--cache-dir`), else `$DEFORMER_INFER_CACHE_DIR`,
+else `~/.cache/deformer-infer/`. `deformer-infer --cache-info` and
+`session.cache_info()` report which of these applies without downloading anything.
+
+### Auto-download
+
+On first use the file is fetched with `huggingface_hub` from `facebook/DeFormer`
+at revision `83902a636e70ac95decf9f8a9c9d1e02f7027bb1` and checked against its
+SHA-256 before loading. A mismatch raises `ChecksumMismatchError`.
+
+### Manual download (offline)
+
+| Model | File | Size | SHA-256 |
+|---|---|---:|---|
+| DeFormer-S | [`deformer_s.pt`](https://huggingface.co/facebook/DeFormer/resolve/83902a636e70ac95decf9f8a9c9d1e02f7027bb1/deformer_s.pt) | 184,163,829 B | `b29e871046261030f0d8a589d7d5f6db57b5779897cd9c0c4ede0c9f18dd2718` |
+| DeFormer-M | [`deformer_m.pt`](https://huggingface.co/facebook/DeFormer/resolve/83902a636e70ac95decf9f8a9c9d1e02f7027bb1/deformer_m.pt) | 610,106,807 B | `71e7349625f591af13ecfb2a6dee3411f80609be7066bb278826ef0952d6f7ae` |
+
+Download the file while logged in to an account with access, then place it in the
+cache root (for example `~/.cache/deformer-infer/deformer_m.pt`). It is verified
+on first load.
+
+## Development
+
+```bash
+git clone https://github.com/openmirlab/deformer-infer.git
+cd deformer-infer
+uv venv && uv pip install -e ".[dev]"
+
+uv run pytest -q                   # offline suite (network and real-weights tests deselected)
+uv run pytest -q -m network        # pinned artifacts still resolve with the recorded digests
+uv run pytest -q -m realweights    # golden parity with upstream; needs the checkpoints and the recorded GPU stack
+uv run ruff check .
+```
+
+Code under `src/deformer_infer/upstream/` is vendored from upstream and must not
+be edited; `tests/test_upstream_verbatim.py` enforces this. See [CLAUDE.md](CLAUDE.md)
+for maintainer notes and the verification history.
+
+## License
+
+Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0); see
+[LICENSE](LICENSE). The model code is Copyright (c) Meta Platforms, Inc. and
+affiliates. Changes made by OpenMIRLab are listed in [NOTICE](NOTICE) and are
+released under the same licence. The weights are separately licensed CC BY-NC 4.0
+by Meta and are not distributed here. The paper on arXiv carries its own licence
+(CC BY-NC-SA 4.0).
+
+## Support
+
+- **Issues:** [github.com/openmirlab/deformer-infer/issues](https://github.com/openmirlab/deformer-infer/issues)
+- **Upstream model questions:** [facebookresearch/DeFormer](https://github.com/facebookresearch/DeFormer)

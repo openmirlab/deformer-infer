@@ -1,0 +1,92 @@
+# deformer-infer — maintainer notes
+
+## Scope and status
+
+deformer-infer packages Meta's DeFormer (Or Tal, Yossi Adi; facebookresearch/DeFormer,
+arXiv:2612.27220) for inference only: DeFormer-S and DeFormer-M, 12 stems, CUDA and
+CPU. Upstream's reference inference needs more than 24 GB and runs out of memory on
+an RTX 4090 even for DeFormer-S; this package runs DeFormer-M in about 5 GB with
+outputs bit-identical to upstream on the recorded stack. Code and weights are
+CC BY-NC 4.0 (non-commercial); the weights are gated on Hugging Face and never
+bundled. Training, adversarial fine-tuning, evaluation, datasets, MPS and MLX are
+permanently out of scope.
+
+Status: 0.1.0, unreleased, private repository. Remaining planned work, in order:
+selective stem decoding (measure the decoder's share of time first), a clear
+out-of-memory error with a hint (no automatic downgrade to the accuracy-affecting
+profile), then streaming overlap-add for inputs longer than about 15 minutes.
+
+## Layout and ownership
+
+- `src/deformer_infer/upstream/` — vendored upstream inference subset, byte-identical to
+  `UPSTREAM_COMMIT` (`tests/test_upstream_verbatim.py`). Never edit; to update, copy
+  the new upstream files, update the commit and the digest table, rerun everything.
+- `execution.py` — the only owner of memory profiles and precision; reuses upstream
+  modules and re-runs `DeFormer.forward` step by step.
+- `checkpoints.py` + `config/checkpoints.toml` — the only owner of repo, revision,
+  filenames and digests.
+- `download.py` — one resolver (`resolve`) used by both `ensure` (loader) and `cache_info` (status).
+- `session.py` — `DeFormerSession` lifecycle and `DeFormerResult`; whole-song overlap-add
+  is upstream `Separator` driving `execution.forward`.
+- `audio.py` — the single input-normalization and writer boundary. `api.py` — one-shot
+  `separate()`. `semantics.py` — the result declaration. `cli.py` — `deformer-infer`.
+- `tools/generate_golden.py` — records golden digests from upstream code. `tools/memlab/` —
+  the research harness behind the profiles (not shipped).
+
+File headers: every module starts with a docstring of a title line, two or three
+sentences of rationale, and a `Reads:` line naming its real imports. Upstream files
+keep their own headers.
+
+## Rules that the code depends on
+
+- Memory layout changes kernel results. `torch.cat` returns layouts that later kernels
+  depend on; the exact profile writes MLP chunks into `torch.empty_like(input)` and
+  keeps channels_last when assembling decoder rows. Removing either breaks bit-identity
+  (verified by ablation: the golden test fails).
+- Row-group counts are measured, not free: attention in 24 (or 6) groups and split 8/32
+  were identical; 12 groups (M) and split 16 (S) were not. Keep `ATTN_GROUPS`/`MLP_GROUPS`
+  fixed unless the golden test passes on the recording stack.
+- Running the up-samplers at batch 1 changes cuDNN results; only `lowest` does that.
+- bf16 weight storage applies to modules autocast casts anyway (Linear/Conv); norm and
+  affine parameters stay fp32. Parameters are frozen so autocast keeps no cast cache.
+
+## Testing philosophy and commands
+
+Golden digests come from upstream code, not from this package. Float digests are only
+valid on the recorded stack (torch 2.9.1+cu128, RTX 4090, sm 8.9) and the golden test
+skips elsewhere with the reason. The tiny random checkpoint in `tests/conftest.py`
+covers lifecycle, I/O and coordinate tests on CPU without weights.
+
+```bash
+uv venv && uv pip install -e ".[dev]"
+uv run pytest -q                    # offline suite; sockets to non-loopback hosts fail
+uv run pytest -q -m network         # pinned artifacts resolve with the recorded size and SHA-256
+uv run pytest -q -m realweights     # golden parity with upstream (needs checkpoints + recorded GPU)
+uv run ruff check .
+uv run python tools/generate_golden.py   # regenerate golden digests (recording GPU only)
+uv run --python 3.12 python <openmirlab-dev>/scripts/readme_style.py --repo .   # README gate
+```
+
+Installed-wheel gate (before any release): `python -m build`, install the wheel into a
+fresh venv outside the checkout, confirm imports resolve to site-packages, then with
+`HF_HUB_OFFLINE=1` run S and M on `tests/golden_input.py` against
+`tests/fixtures/golden.json`, repeat `infer`, `release` + `load`, `close`, and the CLI.
+
+## Verification history
+
+- 2026-12-18, RTX 4090, torch 2.9.1+cu128, cuDNN 9.10.2. Unmodified upstream OOMs on a
+  single window for S and M. A reference was built by closure proof: each De-Mix block
+  and fusion layer rerun alone unbatched vs batched on captured inputs, and for layers
+  too large to run whole each Linear, LayerNorm, RMSNorm and SDPA at full batch vs
+  chunks; all bit-identical. The exact profile then matched that reference on every
+  window of four songs plus silence and a padded tail (226 windows each, S and M), and
+  the package's golden test matches upstream digests for S and M.
+- Measured per 4-second window (median of three interleaved rounds): M exact bf16
+  5.0 GB peak allocated / 3.19 s; M upstream-equivalent 14.8 GB / 3.39 s; M lowest
+  4.1 GB; M exact fp32 7.2 GB / 7.60 s; S exact bf16 4.3 GB / 1.15 s.
+- bf16 vs fp32 differ by a median 0.75% relative RMS (much more on quiet stems).
+- Installed wheel, offline, outside the checkout: golden parity for S and M, repeat
+  inference, release/reload and the CLI passed. A real gated download of S into an
+  empty cache verified its SHA-256.
+- Not yet verified: bit-identity of the exact profile in fp32 against unbatched fp32
+  upstream at full length; other GPUs; the openmirlab-skills entry (none exists yet).
