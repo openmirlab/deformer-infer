@@ -1,0 +1,20 @@
+deformer-infer
+Copyright (c) Meta Platforms, Inc. and affiliates (DeFormer model and inference code).
+Copyright (c) 2026 OpenMIRLab (packaging, memory profiles, download and I/O code).
+
+This package is an independent, unofficial packaging of DeFormer
+(https://github.com/facebookresearch/DeFormer, commit
+5adac7a7b51dab825457565a207fcfaae3d838cd), licensed CC BY-NC 4.0. It is not
+affiliated with or endorsed by Meta.
+
+Changes made (as required by CC BY-NC 4.0, section 3(a)(1)(B)):
+- Vendored only the inference subset of upstream (deformer/inference.py and
+  deformer/model/*.py) unmodified, under src/deformer_infer/upstream/.
+- Added an execution layer (src/deformer_infer/execution.py) that re-runs the
+  upstream forward pass with independent rows batched in smaller groups and
+  buffers freed earlier, plus an opt-in lower-memory variant.
+- Added checkpoint download/verification, a lifecycle session, a CLI, audio
+  input normalization and FLAC/WAV writers, a result declaration and tests.
+
+No model weights are included. The weights are distributed by Meta on Hugging
+Face (facebook/DeFormer) under CC BY-NC 4.0, behind an access form.

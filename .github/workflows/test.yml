@@ -1,0 +1,58 @@
+name: Test
+
+# Offline suite on every Python the package claims (3.10-3.13), CPU torch.
+# network- and realweights-marked tests are deselected by default (pyproject addopts);
+# the golden parity test needs the recorded GPU and real checkpoints and runs locally.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Install
+        run: |
+          uv venv --python ${{ matrix.python-version }}
+          uv pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -e ".[dev]"
+      - name: Lint
+        run: uv run --no-sync ruff check .
+      - name: Test
+        run: uv run --no-sync pytest -v
+
+  build:
+    name: Wheel-from-sdist install smoke test
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Build sdist, then wheel from the sdist
+        run: |
+          uv venv --python 3.12 .build-venv
+          uv pip install --python .build-venv build
+          .build-venv/bin/python -m build
+      - name: Install the wheel in a clean venv and import from outside the checkout
+        run: |
+          uv venv --python 3.12 /tmp/clean
+          uv pip install --python /tmp/clean torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --python /tmp/clean dist/*.whl
+          cd /tmp
+          /tmp/clean/bin/python - <<'PY'
+          import deformer_infer as d
+          assert "site-packages" in d.__file__, d.__file__
+          assert sorted(d.load_checkpoints()) == ["m", "s"]
+          assert d.semantics()["stems"]["names"] == list(d.STEMS)
+          print(d.__version__, d.__file__)
+          PY
+          /tmp/clean/bin/deformer-infer --version

@@ -1,0 +1,34 @@
+# Package-owned, release-pinned checkpoint registry. This package never bundles
+# or mirrors weights: files are downloaded from Meta's Hugging Face repository at
+# the pinned revision below and verified against the SHA-256 recorded here.
+#
+# sha256 / size_bytes are the git-LFS OIDs read with
+# `HfApi().model_info("facebook/DeFormer", files_metadata=True)` at the pinned
+# revision on 2026-12-18; both files were also downloaded and re-hashed with
+# `sha256sum` (matched). Never let `revision` float back to "main".
+
+[schema]
+version = 1
+
+[source]
+repo_id = "facebook/DeFormer"
+revision = "83902a636e70ac95decf9f8a9c9d1e02f7027bb1"
+url = "https://huggingface.co/facebook/DeFormer"
+license = "CC-BY-NC-4.0"
+access = "gated"
+provenance = "Meta Platforms, Inc. (Or Tal, Yossi Adi); DeFormer v1.0.0 release, https://github.com/facebookresearch/DeFormer"
+updated_at = "2026-12-18"
+
+[models.s]
+display_name = "DeFormer-S"
+filename = "deformer_s.pt"
+parameters = "46.0M"
+sha256 = "b29e871046261030f0d8a589d7d5f6db57b5779897cd9c0c4ede0c9f18dd2718"
+size_bytes = 184163829
+
+[models.m]
+display_name = "DeFormer-M"
+filename = "deformer_m.pt"
+parameters = "152.5M"
+sha256 = "71e7349625f591af13ecfb2a6dee3411f80609be7066bb278826ef0952d6f7ae"
+size_bytes = 610106807

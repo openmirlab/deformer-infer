@@ -1,0 +1,116 @@
+{
+ "env": {
+  "torch": "2.9.1+cu128",
+  "cuda": "12.8",
+  "cudnn": 91002,
+  "device": "NVIDIA GeForce RTX 4090",
+  "capability": "8.9"
+ },
+ "input": {
+  "sample_rate": 44100,
+  "samples": 396900,
+  "sha256": "f31409b3301075dde765636bf240a02b36f771bf7547a61bcd131244fd4c6793"
+ },
+ "models": {
+  "s": {
+   "drums": {
+    "sha256": "eb9ad27718425e8cf6468261cb839c3a0a34aa5a6cca06fa47ddcad735f247ed",
+    "rms": 0.007205817382782698
+   },
+   "bass": {
+    "sha256": "28fb8a3e44aedb49013fea9a4eb7b64c7474c7ac5b2825ad1d598241462529d4",
+    "rms": 0.16138111054897308
+   },
+   "vocals": {
+    "sha256": "2550d21fd5c2a3e9467372a5afbb8624a83cc378a5f006b0e244f70dbf4cb76b",
+    "rms": 0.000153293862240389
+   },
+   "piano": {
+    "sha256": "97fbeaa1f64d81be5150a0f8b47a326b6689b891f4d8c3047f9ff8b1487d6e20",
+    "rms": 0.034271240234375
+   },
+   "ac_guitar": {
+    "sha256": "a1be81fcc53eb7bef180bfbe5dd27ef8eaa106b7c5d0c92ec190007df908d663",
+    "rms": 0.042531874030828476
+   },
+   "e_guitar": {
+    "sha256": "182252735bdbf0418f5b126c78f9474b9c146c867a1c51731a5f9bf372cf5cf9",
+    "rms": 0.016720416024327278
+   },
+   "wind": {
+    "sha256": "c0b1b58c54e016915b6058032caee7f1c922179f69a8aa81f071c1bcf2234b86",
+    "rms": 0.00017399305943399668
+   },
+   "pitched_perc": {
+    "sha256": "1b60d3e1f43377aba6986403d462ecd110e7383700a91b279a2896b9ec700151",
+    "rms": 0.024882575497031212
+   },
+   "keys": {
+    "sha256": "ec7febb5ac5085f6e6e411e8fe3374e7d79969810139fc78dc147e60881b384b",
+    "rms": 0.025173407047986984
+   },
+   "sitar": {
+    "sha256": "3c20fd65ad71ac022b494e9ae4f5aab40fa9a11ca9b287c33ec1686db6f9f870",
+    "rms": 0.0005148102645762265
+   },
+   "sfx": {
+    "sha256": "aeec35071781e2d28c3713e4bfde61b93645d0932fdc9e1642e29e971255c766",
+    "rms": 0.00029500306118279696
+   },
+   "strings": {
+    "sha256": "9f6bef8cf10b373bf7968283a0a79c67155be02b702ecbe3ad9b46d7b1c4006b",
+    "rms": 0.0007561474340036511
+   }
+  },
+  "m": {
+   "drums": {
+    "sha256": "8f41b1d260d6c3be66c739374c26e2f06ac8ce17967675c5e204a11f64b63eae",
+    "rms": 0.007213125005364418
+   },
+   "bass": {
+    "sha256": "ed986c8fd85c807cfecf8666cb29bbb79b0f353b5504999d28001a9379f7775d",
+    "rms": 0.16141465306282043
+   },
+   "vocals": {
+    "sha256": "c2d647137ee6477f055635e79136a4679796bbdd01cb3541613aa29790fc78de",
+    "rms": 0.00018624903168529272
+   },
+   "piano": {
+    "sha256": "c0eeb44d9fbf0b1e3baf559a6a78f8aa38fbe5ae4c88fa0f75aeb0010bfea654",
+    "rms": 0.02921140566468239
+   },
+   "ac_guitar": {
+    "sha256": "1645859b9494c4f578259675e60bc4389aff8252701b9a234eb9a30ae73cf233",
+    "rms": 0.006839623674750328
+   },
+   "e_guitar": {
+    "sha256": "67db7171152c49fd39162f62e6c9ec8e040f50e4a09e9530f293e0bf9f47037c",
+    "rms": 0.025071492418646812
+   },
+   "wind": {
+    "sha256": "ce06cf9f0c6c096cd2080f686553716d368428a54fdca924e50fe8d29f360aae",
+    "rms": 0.00020691126701422036
+   },
+   "pitched_perc": {
+    "sha256": "a7690a4056748e61483d9a6491827e1228bc9c727bbc6c40c62dcba3bef5c360",
+    "rms": 0.00030007772147655487
+   },
+   "keys": {
+    "sha256": "70fb30c66eceb130d702757cdf197c3b530cdfb487ae2231dc15baded80e1583",
+    "rms": 0.04493752121925354
+   },
+   "sitar": {
+    "sha256": "5b98dac1dc50e8488882ebd5404bd359cde99942f7aa7d738015f86133fea7ea",
+    "rms": 0.000545286457054317
+   },
+   "sfx": {
+    "sha256": "775bb5cc188100160cb78c90c36a57f206a8ec1087c979d2d0fb5230fe6c0db3",
+    "rms": 0.0024223558139055967
+   },
+   "strings": {
+    "sha256": "edc9c2cdf78eae5b35de0e31541696879aeacdbef9314d6e9fd0c11385c5530c",
+    "rms": 0.0014059226959943771
+   }
+  }
+ }
+}

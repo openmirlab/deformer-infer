@@ -1,0 +1,24 @@
+"""deformer-infer: memory-efficient, inference-only DeFormer music source separation.
+
+    from deformer_infer import DeFormerSession
+
+    with DeFormerSession("m") as session:          # downloads + verifies weights once
+        session.infer("song.wav").save("separated/song")
+
+Weights are CC BY-NC 4.0 (non-commercial) and gated on Hugging Face.
+Reads: __about__, api, session, semantics, checkpoints, download, upstream.
+"""
+from .__about__ import __version__
+from .api import separate
+from .checkpoints import Checkpoint, available_models, get_checkpoint, load_checkpoints
+from .download import CheckpointAccessError, CheckpointNotFoundError, ChecksumMismatchError, cache_info
+from .semantics import semantics
+from .session import DeFormerResult, DeFormerSession
+from .upstream.model import SLOT_NAMES, DeFormer, DeFormerConfig
+
+STEMS = tuple(SLOT_NAMES)
+
+__all__ = ["__version__", "separate", "DeFormerSession", "DeFormerResult", "semantics", "STEMS",
+           "Checkpoint", "available_models", "get_checkpoint", "load_checkpoints", "cache_info",
+           "CheckpointAccessError", "ChecksumMismatchError", "CheckpointNotFoundError",
+           "DeFormer", "DeFormerConfig", "SLOT_NAMES"]
