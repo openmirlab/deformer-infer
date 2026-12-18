@@ -33,29 +33,28 @@ and WAV or FLAC output.
 
 ## Acknowledgments
 
-- **[DeFormer](https://github.com/facebookresearch/DeFormer)** by Or Tal and Yossi Adi, Meta Platforms, Inc.: the model, its training, and the reference inference code vendored unmodified under `src/deformer_infer/upstream/`.
-- **[facebook/DeFormer on Hugging Face](https://huggingface.co/facebook/DeFormer)**: the released DeFormer-S and DeFormer-M checkpoints, downloaded at runtime from Meta's repository.
-- **[The DeFormer paper on arXiv](https://arxiv.org/abs/2612.27220)**: the method this package runs.
+- **[DeFormer](https://github.com/facebookresearch/DeFormer)** by Or Tal and Yossi Adi, Meta Platforms, Inc.: the model, its training, the released checkpoints and the reference inference code vendored unmodified under `src/deformer_infer/upstream/`.
+- **[facebook/DeFormer on Hugging Face](https://huggingface.co/facebook/DeFormer)**: Meta's host for the DeFormer-S and DeFormer-M weights, downloaded at runtime and never redistributed here.
+- **[SCNet](https://arxiv.org/abs/2401.13276)** by Weinan Tong, Jiaxu Zhu, Jun Chen, Shiyin Kang, Tao Jiang, Yang Li, Zhiyong Wu and Helen Meng: DeFormer's band-split encoder and decoder layers implement SCNet's sparse down- and up-sampling, as the upstream source credits.
 
 ## Citation
 
-If you use this package, cite the DeFormer paper:
+If you use this package, cite DeFormer. The authors' preferred citation, copied
+from the upstream `CITATION.cff` and README at the vendored commit:
 
 ```bibtex
-@misc{tal2026deformer,
-  title         = {DeFormer: Latent-Based Music Source Separation Beyond Four Stems},
-  author        = {Tal, Or and Adi, Yossi},
-  year          = {2026},
-  eprint        = {2612.27220},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.SD},
-  url           = {https://arxiv.org/abs/2612.27220}
+@inproceedings{deformer2027,
+  title     = {DeFormer: Latent-Based Music Source Separation Beyond Four Stems},
+  author    = {Tal, Or and Adi, Yossi},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2027},
+  url       = {https://arxiv.org/abs/2612.27220}
 }
 ```
 
-This entry was built from the arXiv record (v1, submitted 16 Dec 2026). The
-upstream README also gives a conference-style entry; use whichever your venue
-requires.
+The preprint is [arXiv:2612.27220](https://arxiv.org/abs/2612.27220) (v1, 16 Dec
+2026). If you also rely on the band-split layers, cite SCNet
+([arXiv:2401.13276](https://arxiv.org/abs/2401.13276)), accepted at ICASSP 2024.
 
 ## Features
 
@@ -65,6 +64,7 @@ requires.
 - **Two precisions:** `bf16` (the upstream release behaviour, default) and `fp32` (full precision).
 - **Pinned weights:** downloads from Meta's Hugging Face repository at a fixed revision, verified against recorded SHA-256 digests.
 - **A load-once session** (`DeFormerSession`) and a one-shot `separate()`.
+- **Selective decoding:** asking for some stems skips decoding the rest, still bit-identical (about 14% faster for one stem on DeFormer-M, 32% on DeFormer-S).
 - **Output** as float32 WAV, or 16/24-bit FLAC that refuses to clip.
 - **A machine-readable result declaration** (`deformer_infer.semantics()`).
 
@@ -79,6 +79,13 @@ Out of scope, permanently:
 - Training, adversarial fine-tuning, evaluation metrics, datasets and experiment tooling.
 - Bundling or re-hosting the weights.
 - Apple MPS and MLX backends (`device="mps"` raises an error).
+
+The vendored upstream files are kept byte-identical, so they still contain a few
+training-time branches inside the model classes: activation checkpointing that
+runs only in training mode, the training-only additivity probe, and the
+`export_checkpoint`, `compile_attention_blocks` and `count_parameters` helpers.
+Inference never calls them. Upstream's training loop, losses, adversarial
+fine-tuning, metrics, evaluation, datasets and scripts are not included.
 
 CPU inference works, as it does upstream, but it is slow (about 140 s per
 4-second window for DeFormer-S on one desktop CPU) and is not optimized.
@@ -108,7 +115,9 @@ with DeFormerSession("m") as session:            # first use downloads and verif
     vocals_only.save("separated/other", fmt="flac24", gain_db=-3.0)
 ```
 
-The session loads the model once and reuses it for every `infer()` call.
+The session loads the model once and reuses it for every `infer()` call. Passing
+`stems=` decodes only those stems; the shared bottleneck still runs for all 12,
+because the stems attend to each other there.
 `separate("song.wav")` is the one-shot form: it loads, separates and frees the
 model on every call.
 

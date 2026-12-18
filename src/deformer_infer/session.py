@@ -30,7 +30,8 @@ from .upstream.model import SLOT_NAMES
 class DeFormerResult:
     """Separated stems, each [2, N] float32 at the input's sample rate and length.
 
-    `stems` keeps the upstream slot order for the requested names. `execution`
+    `stems` keeps the upstream slot order for the requested names; only those stems
+    are decoded (the shared bottleneck always runs for all 12). `execution`
     records the effective model, precision, profile, overlap, device and timing."""
     stems: tp.Dict[str, torch.Tensor]
     sample_rate: int
@@ -51,9 +52,11 @@ class _WindowRunner(torch.nn.Module):
     def __init__(self, model, profile: str, precision: str):
         super().__init__()
         self.model, self.cfg, self.profile, self.precision = model, model.cfg, profile, precision
+        self.slots: tp.Optional[tp.List[int]] = None   # set per infer() call, under the session lock
 
     def forward(self, mix: torch.Tensor) -> torch.Tensor:
-        return execution.forward(self.model, mix, profile=self.profile, precision=self.precision)
+        return execution.forward(self.model, mix, profile=self.profile, precision=self.precision,
+                                 slots=self.slots)
 
 
 def check_stems(stems: tp.Optional[tp.Sequence[str]]) -> tp.Optional[tp.List[str]]:
@@ -141,15 +144,21 @@ class DeFormerSession:
             if self._status != "ready":
                 raise RuntimeError(f"session is {self._status!r}; call load() before infer()")
             t0 = time.perf_counter()
-            with torch.inference_mode():
-                out = self._separator.separate(wav, sr, stems=names)
+            runner = self._separator.model
+            runner.slots = None if names is None else [SLOT_NAMES.index(n) for n in names]
+            try:
+                with torch.inference_mode():
+                    out = self._separator.separate(wav, sr, stems=names)
+            finally:
+                runner.slots = None
             if self._device.type == "cuda":
                 torch.cuda.synchronize(self._device)
             elapsed = time.perf_counter() - t0
         info = {"model": self.model_name, "profile": self.profile,
                 "precision": execution.effective_precision(self._device, self.precision),
                 "requested_precision": self.precision, "accuracy": execution.ACCURACY[self.profile],
-                "overlap": self.overlap, "device": str(self._device), "input_channels": int(wav.shape[0]),
+                "decoded_stems": list(out), "overlap": self.overlap,
+                "device": str(self._device), "input_channels": int(wav.shape[0]),
                 "input_samples": int(wav.shape[1]), "seconds": elapsed,
                 "real_time_factor": elapsed / (wav.shape[1] / sr)}
         return DeFormerResult(stems=out, sample_rate=sr, execution=info)

@@ -10,3 +10,5 @@ First version.
 - Checkpoint download from `facebook/DeFormer` at a pinned revision with SHA-256 verification, manual placement and a configurable cache root.
 - `DeFormerSession` lifecycle, one-shot `separate()`, `deformer-infer` CLI, WAV float32 / FLAC 16 / FLAC 24 output with clipping protection.
 - `semantics()` result declaration.
+- Selective decoding: `infer(stems=[...])` decodes only the requested stems, bit-identical to a full run.
+- README credits SCNet for the band-split layers and uses the authors' preferred DeFormer citation.

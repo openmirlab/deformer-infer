@@ -11,10 +11,20 @@ CC BY-NC 4.0 (non-commercial); the weights are gated on Hugging Face and never
 bundled. Training, adversarial fine-tuning, evaluation, datasets, MPS and MLX are
 permanently out of scope.
 
-Status: 0.1.0, unreleased, private repository. Remaining planned work, in order:
-selective stem decoding (measure the decoder's share of time first), a clear
-out-of-memory error with a hint (no automatic downgrade to the accuracy-affecting
-profile), then streaming overlap-add for inputs longer than about 15 minutes.
+Status: 0.1.0, unreleased, private repository. Selective stem decoding is done.
+Remaining planned work, in order: a clear out-of-memory error with a hint (no
+automatic downgrade to the accuracy-affecting profile), then streaming
+overlap-add for inputs longer than about 15 minutes.
+
+Inference-only boundary: only `deformer/inference.py` and `deformer/model/*.py` are
+vendored (upstream's `train/`, `data/`, `losses.py`, `adversarial.py`, `metrics.py`,
+`evaluate.py`, `config.py`, `cli.py` and `scripts/` are not). Because the vendored
+files stay byte-identical, they keep dormant training-time pieces: activation
+checkpointing guarded by `self.training`, the additivity probe
+(`additivity_mask`, `forward_summed`), `export_checkpoint` (the tests use it to
+write a tiny checkpoint), `compile_attention_blocks` and `count_parameters`. The
+package runs models in eval mode and never calls the others. Removing them would
+mean patching upstream files; that trade-off was left as is on purpose.
 
 ## Layout and ownership
 
@@ -88,5 +98,9 @@ fresh venv outside the checkout, confirm imports resolve to site-packages, then 
 - Installed wheel, offline, outside the checkout: golden parity for S and M, repeat
   inference, release/reload and the CLI passed. A real gated download of S into an
   empty cache verified its SHA-256.
+- Selective decoding (P7): the decoder is 17% (M) / 37% (S) of window time and almost
+  all of it is fusion; fusing only requested slots, with zero rows elsewhere and the
+  up-samplers still at batch 12, matched upstream golden digests for the requested
+  stems (S and M). One stem: ~14% (M) / ~32% (S) faster per window.
 - Not yet verified: bit-identity of the exact profile in fp32 against unbatched fp32
   upstream at full length; other GPUs; the openmirlab-skills entry (none exists yet).

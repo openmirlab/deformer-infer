@@ -58,3 +58,18 @@ def test_lowest_profile_differs_slightly():
     loud = max(rms, key=rms.get)
     assert _digest(r.stems[loud]) != GOLDEN["models"]["s"][loud]["sha256"]   # documented as accuracy-affecting
     assert abs(float(r.stems[loud].pow(2).mean().sqrt()) - rms[loud]) / rms[loud] < 0.05
+
+
+@pytest.mark.realweights
+@pytest.mark.parametrize("model", ["s", "m"])
+def test_selected_stems_match_upstream(model):
+    _env_or_skip()
+    if download.resolve(model).source == "missing":
+        pytest.skip(f"checkpoint {model} not cached")
+    mix, sr = golden_mix()
+    wanted = ["vocals", "wind", "keys"]
+    with DeFormerSession(model, profile="exact", download=False) as s:
+        r = s.infer(mix, sr, stems=wanted)
+    assert list(r.stems) == ["vocals", "wind", "keys"] and r.execution["decoded_stems"] == list(r.stems)
+    for stem in wanted:
+        assert _digest(r.stems[stem]) == GOLDEN["models"][model][stem]["sha256"], stem
