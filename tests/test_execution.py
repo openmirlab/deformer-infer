@@ -42,3 +42,28 @@ def test_prepare_freezes_and_keeps_cpu_weights_fp32(tiny_checkpoint):
     model = _model(tiny_checkpoint)
     assert not any(p.requires_grad for p in model.parameters())
     assert all(p.dtype == torch.float32 for p in model.parameters())
+
+
+def test_selective_decoding_keeps_requested_stems_unchanged(tiny_checkpoint, mix_44k):
+    model = _model(tiny_checkpoint)
+    win = mix_44k[0][:, :model.cfg.segment_samples].unsqueeze(0)
+    keep = [2, 8]
+    with torch.inference_mode():
+        for profile in ("exact", "lowest"):
+            full = execution.forward(model, win, profile=profile)
+            part = execution.forward(model, win, profile=profile, slots=keep)
+            assert torch.equal(part[:, keep], full[:, keep]), profile
+            others = [k for k in range(model.n_slots) if k not in keep]
+            assert torch.count_nonzero(part[:, others]) == 0
+
+
+def test_selective_decoding_skips_unrequested_fusions(tiny_checkpoint, mix_44k):
+    model = _model(tiny_checkpoint)
+    win = mix_44k[0][:, :model.cfg.segment_samples].unsqueeze(0)
+    calls = []
+    for fusion in model.fusions:
+        real = fusion._fuse
+        fusion._fuse = lambda x, skip, real=real: calls.append(1) or real(x, skip)
+    with torch.inference_mode():
+        execution.forward(model, win, slots=[0])
+    assert len(calls) == len(model.fusions), "one fusion call per decoder level for one stem"

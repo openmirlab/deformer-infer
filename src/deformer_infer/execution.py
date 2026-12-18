@@ -14,6 +14,10 @@ freed. Profiles:
 * ``reference`` - upstream bottleneck and decoder unchanged (needs ~21 GB for M).
 
 Chunk counts are fixed: other counts were measured to change outputs.
+Selective decoding (`slots=`): the De-Mix bottleneck always runs all 12 slots (they
+attend to each other); `exact` and `lowest` then fuse only the requested slots,
+leaving zero rows for the rest, while `exact` keeps the up-samplers at the full
+batch so the requested stems stay bit-identical.
 Reads: torch, upstream.model (DeFormer, PerSlotReadout).
 """
 from __future__ import annotations
@@ -77,9 +81,15 @@ def _precision(model, spec: torch.Tensor, precision: str):
         torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32 = m, c
 
 
-def forward(model, mix: torch.Tensor, *, profile: str = "exact", precision: str = "bf16") -> torch.Tensor:
-    """mix [1, C, L] (L = segment_samples) -> stems [1, K, C, L]; mirrors upstream DeFormer.forward."""
+def forward(model, mix: torch.Tensor, *, profile: str = "exact", precision: str = "bf16",
+            slots: tp.Optional[tp.Collection[int]] = None) -> torch.Tensor:
+    """mix [1, C, L] (L = segment_samples) -> stems [1, K, C, L]; mirrors upstream DeFormer.forward.
+
+    `slots` limits decoding to those slot indices (others come back as zeros); None decodes all."""
     check_options(profile, precision)
+    keep = None if slots is None else frozenset(int(k) for k in slots)
+    if keep is not None and (not keep or not keep <= set(range(model.n_slots))):
+        raise ValueError(f"slots must be a non-empty subset of 0..{model.n_slots - 1}, got {sorted(keep)}")
     B, _, L = mix.shape
     assert L == model.cfg.segment_samples, f"expected {model.cfg.segment_samples} samples, got {L}"
     if profile != "reference" and B != 1:
@@ -89,11 +99,13 @@ def forward(model, mix: torch.Tensor, *, profile: str = "exact", precision: str 
         latent, levels = model._encode(spec)
         del spec
         bottleneck = model.bottleneck if profile == "reference" else _lean_bottleneck(model.bottleneck)
-        slots = bottleneck(latent)
+        latents = bottleneck(latent)
         del latent
-        decode = {"reference": model._decode, "exact": _decode_shared_skip(model),
-                  "lowest": _decode_per_slot(model)}[profile]
-        stems_spec = decode(slots.permute(0, 1, 4, 2, 3).flatten(0, 1), levels, model.n_slots)
+        decode = {"reference": model._decode, "exact": _decode_shared_skip(model, keep),
+                  "lowest": _decode_per_slot(model, keep)}[profile]
+        stems_spec = decode(latents.permute(0, 1, 4, 2, 3).flatten(0, 1), levels, model.n_slots)
+        if keep is not None:          # skipped rows only carry up-sampler biases; return clean zeros
+            stems_spec[[k for k in range(model.n_slots) if k not in keep]] = 0
     return model._istft(stems_spec, B)[..., :L]
 
 
@@ -153,19 +165,25 @@ def _lean_bottleneck(bn):
 
 # ---------------------------------------------------------------- decoder
 
-def _decode_shared_skip(model):
+def _decode_shared_skip(model, keep: tp.Optional[frozenset] = None):
     """Upstream `_decode` without skip.repeat_interleave: slot k's fusion reads the shared skip
-    (same values and layout as the repeated slice); up-samplers run on all K rows as upstream."""
+    (same values and layout as the repeated slice); up-samplers run on all K rows as upstream.
+    With `keep`, only those slots are fused; the other rows stay zero (the up-samplers treat
+    rows independently, so the kept rows are unchanged)."""
     def decode(x, levels, rows_per_item):
         for fusion, upsample, (skip, sizes, sizes_in) in zip(model.fusions, model.upsamplers, reversed(levels)):
             out = None
             for k in range(rows_per_item):
+                if keep is not None and k not in keep:
+                    continue
                 y = fusion._fuse(x[k:k + 1], skip)
                 if out is None:   # torch.cat would keep this (channels_last) format; so must we
                     fmt = (torch.channels_last if y.is_contiguous(memory_format=torch.channels_last)
                            else torch.contiguous_format)
                     out = torch.empty((rows_per_item,) + y.shape[1:], dtype=y.dtype, device=y.device,
                                       memory_format=fmt)
+                    if keep is not None:
+                        out.zero_()
                 out[k:k + 1] = y
                 del y
             del x
@@ -175,17 +193,22 @@ def _decode_shared_skip(model):
     return decode
 
 
-def _decode_per_slot(model):
+def _decode_per_slot(model, keep: tp.Optional[frozenset] = None):
     """Whole decoder one slot at a time (up-samplers at batch 1): lowest memory, outputs differ."""
     def decode(x, levels, rows_per_item):
         xs = x.unflatten(0, (-1, rows_per_item))
         outs = []
         for k in range(rows_per_item):
+            if keep is not None and k not in keep:
+                outs.append(None)
+                continue
             h = xs[:, k]
             for fusion, upsample, (skip, sizes, sizes_in) in zip(model.fusions, model.upsamplers, reversed(levels)):
                 h = fusion._fuse(h, skip)
                 up = upsample.slots[k] if isinstance(upsample, PerSlotReadout) else upsample
                 h = up(h, sizes, sizes_in)
             outs.append(h)
+        like = next(o for o in outs if o is not None)
+        outs = [torch.zeros_like(like) if o is None else o for o in outs]
         return torch.stack(outs, dim=1).flatten(0, 1)
     return decode
