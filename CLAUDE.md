@@ -11,7 +11,7 @@ CC BY-NC 4.0 (non-commercial); the weights are gated on Hugging Face and never
 bundled. Training, adversarial fine-tuning, evaluation, datasets, MPS and MLX are
 permanently out of scope.
 
-Status: 0.1.0, unreleased, private repository. Selective stem decoding and
+Status: 0.1.0, unreleased, public repository (made public 2026-12-18). Selective stem decoding and
 out-of-memory guidance are done. Remaining planned work: streaming overlap-add,
 only if inputs longer than about 15 minutes become a requirement.
 
