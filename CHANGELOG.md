@@ -11,4 +11,5 @@ First version.
 - `DeFormerSession` lifecycle, one-shot `separate()`, `deformer-infer` CLI, WAV float32 / FLAC 16 / FLAC 24 output with clipping protection.
 - `semantics()` result declaration.
 - Selective decoding: `infer(stems=[...])` decodes only the requested stems, bit-identical to a full run.
+- `DeFormerOutOfMemoryError`: GPU out-of-memory raises an explained error with options ordered by accuracy cost; no automatic downgrade; the session stays usable.
 - README credits SCNet for the band-split layers and uses the authors' preferred DeFormer citation.

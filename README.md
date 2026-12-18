@@ -161,6 +161,16 @@ audio. A 270-second song took 156 s with DeFormer-S and about 430 s with
 DeFormer-M. These figures come from one GPU; other GPUs need their own
 measurement.
 
+### When the GPU runs out of memory
+
+The package never switches to a profile that changes outputs on its own. If an
+allocation fails, `infer()` raises `DeFormerOutOfMemoryError` stating what the
+configuration needed on the reference GPU, what is free, and what to try in
+order: close other GPU processes, then options that keep outputs unchanged
+(`profile="exact"`, `precision="bf16"`), then a smaller model, then
+`profile="lowest"` or `device="cpu"`. The session stays loaded and usable after
+the error.
+
 ## Accuracy and verification
 
 The unmodified model does not fit a 24 GB GPU, so equality with upstream was
