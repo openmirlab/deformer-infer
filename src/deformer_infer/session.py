@@ -6,7 +6,9 @@ requires a ready session and reuses the loaded model on every call; release()
 frees the model and device memory but keeps the checkpoint on disk; close() is
 terminal and idempotent. Whole-song overlap-add is upstream `Separator`, driving
 a one-window runner from `execution`.
-Reads: download, device, execution, audio, upstream (load_model, Separator, SLOT_NAMES).
+An out-of-memory error leaves a ready session ready (the window's buffers are
+freed) and is re-raised as DeFormerOutOfMemoryError with concrete options.
+Reads: download, device, execution, memory, audio, upstream (load_model, Separator, SLOT_NAMES).
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ from . import audio as _audio
 from . import download as _download
 from . import execution
 from .device import resolve_device
+from .memory import oom_error
 from .upstream.model import SLOT_NAMES
 
 
@@ -129,6 +132,13 @@ class DeFormerSession:
                     torch.cuda.synchronize(dev)
                 self.load_seconds = time.perf_counter() - t0
                 self._status, self._error = "ready", None
+            except torch.OutOfMemoryError as e:
+                self._model = self._separator = None
+                gc.collect()
+                torch.cuda.empty_cache()
+                err = oom_error(self.model_name, self.profile, self.precision, dev, "load")
+                self._status, self._error = "failed", err
+                raise err from e
             except BaseException as e:
                 self._model = self._separator = None
                 self._status, self._error = "failed", e
@@ -149,8 +159,17 @@ class DeFormerSession:
             try:
                 with torch.inference_mode():
                     out = self._separator.separate(wav, sr, stems=names)
+            except torch.OutOfMemoryError as e:
+                e.__traceback__ = None   # the traceback's frames hold the window's GPU tensors
+                oom = e
+            else:
+                oom = None
             finally:
                 runner.slots = None
+            if oom is not None:      # raise outside the except block so the window's tensors can be freed
+                gc.collect()
+                torch.cuda.empty_cache()
+                raise oom_error(self.model_name, self.profile, self.precision, self._device, "inference") from oom
             if self._device.type == "cuda":
                 torch.cuda.synchronize(self._device)
             elapsed = time.perf_counter() - t0
