@@ -11,9 +11,8 @@ CC BY-NC 4.0 (non-commercial); the weights are gated on Hugging Face and never
 bundled. Training, adversarial fine-tuning, evaluation, datasets, MPS and MLX are
 permanently out of scope.
 
-Status: 0.1.0, unreleased, public repository (made public 2026-12-18). Selective stem decoding and
-out-of-memory guidance are done. Remaining planned work: streaming overlap-add,
-only if inputs longer than about 15 minutes become a requirement.
+Status: 0.1.0, unreleased, public repository (made public 2026-12-18). Selective stem decoding,
+out-of-memory guidance and streaming output (`separate_to_files`, issue 6) are done.
 
 Inference-only boundary: only `deformer/inference.py` and `deformer/model/*.py` are
 vendored (upstream's `train/`, `data/`, `losses.py`, `adversarial.py`, `metrics.py`,
@@ -35,12 +34,21 @@ mean patching upstream files; that trade-off was left as is on purpose.
 - `checkpoints.py` + `config/checkpoints.toml` — the only owner of repo, revision,
   filenames and digests.
 - `download.py` — one resolver (`resolve`) used by both `ensure` (loader) and `cache_info` (status).
-- `session.py` — `DeFormerSession` lifecycle and `DeFormerResult`; whole-song overlap-add
-  is upstream `Separator` driving `execution.forward`.
+- `session.py` — `DeFormerSession` lifecycle, `DeFormerResult` and `DeFormerFileResult`;
+  `infer()` is upstream `Separator` driving `execution.forward`, `separate_to_files()` runs
+  the same windows through `streaming`. Both share `_run` (ready check, stem selection, OOM).
+- `streaming.py` — the only owner of streaming overlap-add: one window of accumulator,
+  samples handed on once no later window touches them, and `ChunkedResampler`, which
+  computes `torchaudio.functional.resample` block by block with torchaudio's own sinc
+  kernel (private `_get_sinc_resample_kernel`, default arguments). Bit-identity to
+  `Separator.separate` and to `resample` is pinned in `tests/test_streaming.py`; a
+  torchaudio change to the kernel or its arguments makes those tests fail.
 - `memory.py` — measured per-configuration GPU memory and `DeFormerOutOfMemoryError`; the
   session raises it on CUDA OOM, frees the window first (the stored exception's
   traceback is cleared, or it would keep ~1 GB alive) and stays ready.
-- `audio.py` — the single input-normalization and writer boundary. `api.py` — one-shot
+- `audio.py` — the single input-normalization and writer boundary (`write_stem` whole,
+  `StemFileWriter` block by block with the same float32 conversion and subtypes; for FLAC
+  it removes its partial files before raising on a clipping block). `api.py` — one-shot
   `separate()`. `semantics.py` — the result declaration. `cli.py` — `deformer-infer`.
 - `tools/generate_golden.py` — records golden digests from upstream code. `tools/memlab/` —
   the research harness behind the profiles (not shipped).
@@ -107,5 +115,13 @@ fresh venv outside the checkout, confirm imports resolve to site-packages, then 
 - OOM guidance (P6): with the process capped at 2 GB, DeFormer-M raises the explained
   error, stays ready, has released the window's memory, and separates again after the
   cap is lifted; removing the traceback clearing leaves ~1.08 GB allocated (test fails).
+- Streaming output (2026-12-19/20, RTX 4090, torch 2.9.1+cu128): `separate_to_files` vs
+  `infer()` + `save()`, all 12 stems as decoded float32, bit-identical for a 270 s song
+  with M at 44.1 kHz and with S on the song resampled to 48 kHz; same time. Peak host
+  RSS, S, 12 stems: 5 min 2.02 vs 4.57 GB, 30 min 3.07 vs 18.53 GB, 60 min 4.34 GB vs
+  OOM-killed (62 GB host, other jobs running). Offline tests compare against upstream
+  `Separator.separate` for short, one-window, on/off-grid, mono, 48/22.05 kHz and subset
+  inputs; ablations (emit one sample early, drop the resampler's left context, drop
+  both FLAC cleanup paths) each make them fail.
 - Not yet verified: bit-identity of the exact profile in fp32 against unbatched fp32
   upstream at full length; other GPUs; the openmirlab-skills entry (none exists yet).
