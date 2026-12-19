@@ -14,12 +14,12 @@ from .checkpoints import Checkpoint, available_models, get_checkpoint, load_chec
 from .download import CheckpointAccessError, CheckpointNotFoundError, ChecksumMismatchError, cache_info
 from .memory import DeFormerOutOfMemoryError
 from .semantics import semantics
-from .session import DeFormerResult, DeFormerSession
+from .session import DeFormerFileResult, DeFormerResult, DeFormerSession
 from .upstream.model import SLOT_NAMES, DeFormer, DeFormerConfig
 
 STEMS = tuple(SLOT_NAMES)
 
-__all__ = ["__version__", "separate", "DeFormerSession", "DeFormerResult", "semantics", "STEMS",
+__all__ = ["__version__", "separate", "DeFormerSession", "DeFormerResult", "DeFormerFileResult", "semantics", "STEMS",
            "Checkpoint", "available_models", "get_checkpoint", "load_checkpoints", "cache_info",
            "CheckpointAccessError", "ChecksumMismatchError", "CheckpointNotFoundError", "DeFormerOutOfMemoryError",
            "DeFormer", "DeFormerConfig", "SLOT_NAMES"]

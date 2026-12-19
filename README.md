@@ -66,6 +66,7 @@ The preprint is [arXiv:2612.27220](https://arxiv.org/abs/2612.27220) (v1, 16 Dec
 - **A load-once session** (`DeFormerSession`) and a one-shot `separate()`.
 - **Selective decoding:** asking for some stems skips decoding the rest, still bit-identical (about 14% faster for one stem on DeFormer-M, 32% on DeFormer-S).
 - **Output** as float32 WAV, or 16/24-bit FLAC that refuses to clip.
+- **Streaming to disk** (`separate_to_files`, used by the CLI): stems are written as soon as they are final, so host RAM stays flat for hour-long inputs; the files equal `infer()` + `save()`.
 - **A machine-readable result declaration** (`deformer_infer.semantics()`).
 
 ## Scope
@@ -113,6 +114,10 @@ with DeFormerSession("m") as session:            # first use downloads and verif
 
     vocals_only = session.infer("other.wav", stems=["vocals", "keys"])
     vocals_only.save("separated/other", fmt="flac24", gain_db=-3.0)
+
+    # long inputs: write stems as they are finished instead of returning them
+    written = session.separate_to_files("dj_mix.wav", "separated/dj_mix", fmt="flac24", gain_db=-3.0)
+    print(written.paths)                         # {stem: Path}
 ```
 
 The session loads the model once and reuses it for every `infer()` call. Passing
@@ -121,7 +126,16 @@ because the stems attend to each other there.
 `separate("song.wav")` is the one-shot form: it loads, separates and frees the
 model on every call.
 
-From the command line:
+`infer()` returns every stem in memory, about 0.25 GB of host RAM per minute of
+audio for all 12 stems. `separate_to_files()` produces the same files as
+`infer()` followed by `save()` (bit for bit), but writes each part of each stem
+once no later window can change it, so host RAM does not grow with input length.
+For FLAC, a part that would clip stops the run, removes the partially written
+files and raises with the `gain_db` needed for the loudest sample seen so far; a
+louder passage later in the input can still need more attenuation. Float32 WAV
+never clips.
+
+From the command line (the CLI streams to disk with `separate_to_files`):
 
 ```bash
 deformer-infer song.wav other.wav -o separated/ --model m --format flac24
@@ -161,9 +175,23 @@ bit-identical: one stem takes about 14% less time on DeFormer-M and 32% less on
 DeFormer-S.
 
 GPU memory does not grow with input length: songs are processed one window at
-a time. Host RAM does grow, about 0.25 GB per minute of audio for the 12 output
-stems; [issue 6](https://github.com/openmirlab/deformer-infer/issues/6) tracks
-streaming them to disk for very long inputs.
+a time. Host RAM does with `infer()`, which returns all 12 stems in memory.
+`separate_to_files()` (and the CLI) writes each part of each stem as soon as no
+later window can change it, so it keeps only one window of results. Peak host
+memory of the whole process, DeFormer-S, bf16, all 12 stems written as float32
+WAV, the input tiled from one song:
+
+| Input length | `infer()` + `save()` | `separate_to_files()` |
+|---|---:|---:|
+| 5 min | 4.6 GB | 2.0 GB |
+| 30 min | 18.5 GB | 3.1 GB |
+| 60 min | killed by the out-of-memory killer on a 62 GB machine | 4.3 GB |
+
+Most of the streaming figure is PyTorch itself and the decoded input (about
+1.3 GB per hour of stereo audio); the separation adds about 0.75 GB at every
+length. Both paths take the same time, and their files are identical: all 12
+stems matched bit for bit on a 270-second song with DeFormer-M at 44.1 kHz and
+with DeFormer-S on the same song resampled to 48 kHz.
 
 ## Memory profiles and precision
 

@@ -1,7 +1,8 @@
 """`deformer-infer` command line: separate files into per-stem audio files.
 
     deformer-infer song.wav -o separated/ --model m --format flac24
-Writes OUT/<input stem>/<stem>.<ext>. Runs every input through one loaded session.
+Writes OUT/<input stem>/<stem>.<ext>. Runs every input through one loaded session and
+streams the stems to disk, so host RAM does not grow with input length.
 Reads: session, audio (FORMATS), execution (PROFILES, PRECISIONS), download, upstream SLOT_NAMES.
 """
 from __future__ import annotations
@@ -59,9 +60,9 @@ def main(argv=None) -> int:
     with DeFormerSession(a.model, device=a.device, precision=a.precision, profile=a.profile,
                          overlap=a.overlap, token=a.hf_token, **ck) as session:
         for path in a.inputs:
-            result = session.infer(path, stems=stems)
-            written = result.save(a.out / path.stem, fmt=a.format, gain_db=a.gain_db)
-            ex = result.execution
+            result = session.separate_to_files(path, a.out / path.stem, stems=stems, fmt=a.format,
+                                               gain_db=a.gain_db)
+            written, ex = result.paths, result.execution
             print(f"{path} -> {a.out / path.stem} ({len(written)} stems, {ex['seconds']:.1f}s, "
                   f"RTF {ex['real_time_factor']:.2f}, {ex['profile']}/{ex['precision']})", flush=True)
     return 0

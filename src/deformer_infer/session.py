@@ -6,9 +6,11 @@ requires a ready session and reuses the loaded model on every call; release()
 frees the model and device memory but keeps the checkpoint on disk; close() is
 terminal and idempotent. Whole-song overlap-add is upstream `Separator`, driving
 a one-window runner from `execution`.
+separate_to_files() runs the same windows through `streaming` and writes stems block
+by block, so host RAM stays flat for long inputs; its files equal infer() + save().
 An out-of-memory error leaves a ready session ready (the window's buffers are
 freed) and is re-raised as DeFormerOutOfMemoryError with concrete options.
-Reads: download, device, execution, memory, audio, upstream (load_model, Separator, SLOT_NAMES).
+Reads: download, device, execution, memory, audio, streaming, upstream (load_model, Separator, SLOT_NAMES).
 """
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ import torch
 from . import audio as _audio
 from . import download as _download
 from . import execution
+from . import streaming as _streaming
 from .device import resolve_device
 from .memory import oom_error
 from .upstream.model import SLOT_NAMES
@@ -47,6 +50,14 @@ class DeFormerResult:
         d = Path(directory)
         return {k: _audio.write_stem(d / name_template.format(stem=k), v, self.sample_rate, fmt, gain_db)
                 for k, v in self.stems.items()}
+
+
+@dataclasses.dataclass(frozen=True)
+class DeFormerFileResult:
+    """Stems written by `separate_to_files`: {stem: path}, plus the same `execution` record."""
+    paths: tp.Dict[str, Path]
+    sample_rate: int
+    execution: tp.Dict[str, tp.Any]
 
 
 class _WindowRunner(torch.nn.Module):
@@ -150,6 +161,39 @@ class DeFormerSession:
         """Separate one input (path, or array/tensor with `sample_rate`). Requires load()."""
         names = check_stems(stems)
         wav, sr = _audio.load_input(audio, sample_rate)
+        out, info = self._run(wav, sr, names, lambda: self._separator.separate(wav, sr, stems=names))
+        info["decoded_stems"] = list(out)
+        return DeFormerResult(stems=out, sample_rate=sr, execution=info)
+
+    def separate_to_files(self, audio: _audio.AudioInput, out_dir: tp.Union[str, Path],
+                          sample_rate: tp.Optional[int] = None, stems: tp.Optional[tp.Sequence[str]] = None,
+                          fmt: str = "wav_float32", gain_db: float = 0.0,
+                          name_template: str = "{stem}") -> DeFormerFileResult:
+        """Separate one input straight to per-stem files with bounded host RAM. Requires load().
+
+        The files equal `infer(...).save(out_dir, fmt, gain_db, name_template)`; only one
+        window of results is held in memory. For FLAC, a block that would clip stops the
+        run, removes the partial files and raises (see `audio.StemFileWriter`)."""
+        selected = check_stems(stems)
+        _audio.check_format(fmt)
+        wav, sr = _audio.load_input(audio, sample_rate)
+        names = selected or list(SLOT_NAMES)
+        d = Path(out_dir)
+        paths = {k: d / name_template.format(stem=k) for k in names}
+
+        def run():
+            cfg = self._separator.cfg
+            channels = cfg.audio_channels if wav.shape[0] == 1 else wav.shape[0]
+            with _audio.StemFileWriter(paths, sr, channels, fmt, gain_db) as writer:
+                _streaming.stream_separate(self._separator, wav, sr, names, writer.write)
+                return writer.close()
+
+        written, info = self._run(wav, sr, selected, run)
+        info["decoded_stems"] = list(written)
+        return DeFormerFileResult(paths=written, sample_rate=sr, execution=info)
+
+    def _run(self, wav: torch.Tensor, sr: int, names: tp.Optional[tp.List[str]], work):
+        """Shared by infer() and separate_to_files(): ready check, stem selection, OOM handling."""
         with self._lock:
             if self._status != "ready":
                 raise RuntimeError(f"session is {self._status!r}; call load() before infer()")
@@ -158,7 +202,7 @@ class DeFormerSession:
             runner.slots = None if names is None else [SLOT_NAMES.index(n) for n in names]
             try:
                 with torch.inference_mode():
-                    out = self._separator.separate(wav, sr, stems=names)
+                    out = work()
             except torch.OutOfMemoryError as e:
                 e.__traceback__ = None   # the traceback's frames hold the window's GPU tensors
                 oom = e
@@ -176,11 +220,11 @@ class DeFormerSession:
         info = {"model": self.model_name, "profile": self.profile,
                 "precision": execution.effective_precision(self._device, self.precision),
                 "requested_precision": self.precision, "accuracy": execution.ACCURACY[self.profile],
-                "decoded_stems": list(out), "overlap": self.overlap,
+                "decoded_stems": None, "overlap": self.overlap,
                 "device": str(self._device), "input_channels": int(wav.shape[0]),
                 "input_samples": int(wav.shape[1]), "seconds": elapsed,
                 "real_time_factor": elapsed / (wav.shape[1] / sr)}
-        return DeFormerResult(stems=out, sample_rate=sr, execution=info)
+        return out, info
 
     def release(self) -> None:
         """Free the model and device memory; the checkpoint stays on disk; load() may be called again."""
