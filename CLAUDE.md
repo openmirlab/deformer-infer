@@ -12,7 +12,7 @@ CC BY-NC 4.0 (non-commercial); the weights download from Hugging Face (public si
 bundled. Training, adversarial fine-tuning, evaluation, datasets, MPS and MLX are
 permanently out of scope.
 
-Status: 0.1.1, released 2026-12-20, public repository (made public 2026-12-18). Selective stem decoding,
+Status: 0.1.2, released 2026-12-20, public repository (made public 2026-12-18). Selective stem decoding,
 out-of-memory guidance and streaming output (`separate_to_files`, issue 6) are done.
 
 Inference-only boundary: only `deformer/inference.py` and `deformer/model/*.py` are
