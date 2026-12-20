@@ -33,7 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--overlap", type=float, default=0.5)
     p.add_argument("--cache-dir", type=Path)
     p.add_argument("--checkpoint", type=Path, help="explicit checkpoint file (skips the registry)")
-    p.add_argument("--hf-token", help="Hugging Face token, needed only if the weights are gated (else HF_TOKEN / hf auth login)")
+    p.add_argument("--hf-token", help="Hugging Face token, needed only if the weights are gated "
+                   "(else HF_TOKEN / hf auth login)")
     p.add_argument("--download-only", action="store_true", help="fetch and verify the checkpoint, then exit")
     p.add_argument("--cache-info", action="store_true", help="print where the checkpoint resolves, then exit")
     p.add_argument("--version", action="version", version=f"deformer-infer {__version__}")

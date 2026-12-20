@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 - 2026-12-20
+
+Same behaviour as 0.1.1. The 0.1.1 tag's CI stopped at lint (one help line over 120
+characters), so its test jobs never ran; 0.1.2 wraps that line and is the CI-verified
+release of the 0.1.1 fix.
+
 ## 0.1.1 - 2026-12-20
 
 ### Fixed
