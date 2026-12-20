@@ -11,7 +11,7 @@ CC BY-NC 4.0 (non-commercial); the weights are gated on Hugging Face and never
 bundled. Training, adversarial fine-tuning, evaluation, datasets, MPS and MLX are
 permanently out of scope.
 
-Status: 0.1.0, unreleased, public repository (made public 2026-12-18). Selective stem decoding,
+Status: 0.1.0, released 2026-12-20, public repository (made public 2026-12-18). Selective stem decoding,
 out-of-memory guidance and streaming output (`separate_to_files`, issue 6) are done.
 
 Inference-only boundary: only `deformer/inference.py` and `deformer/model/*.py` are
@@ -70,6 +70,12 @@ keep their own headers.
 - bf16 weight storage applies to modules autocast casts anyway (Linear/Conv); norm and
   affine parameters stay fp32. Parameters are frozen so autocast keeps no cast cache.
 
+Environment hazard: a bare `uv run` in this checkout resolves the newest torch (no lock
+file) and once replaced the recorded stack with torch 2.16.0+cu132, leaving CUDA 13
+libraries behind; torch 2.9.1 then loaded cuDNN 9.28 and the golden test failed for
+every version of the code. Use `.venv/bin/python` (or `uv run --no-sync`), and check
+`torch.backends.cudnn.version() == 91002` before trusting a golden result.
+
 ## Testing philosophy and commands
 
 Golden digests come from upstream code, not from this package. Float digests are only
@@ -115,10 +121,11 @@ fresh venv outside the checkout, confirm imports resolve to site-packages, then 
 - OOM guidance (P6): with the process capped at 2 GB, DeFormer-M raises the explained
   error, stays ready, has released the window's memory, and separates again after the
   cap is lifted; removing the traceback clearing leaves ~1.08 GB allocated (test fails).
-- Streaming output (2026-12-19/20, RTX 4090, torch 2.9.1+cu128): `separate_to_files` vs
-  `infer()` + `save()`, all 12 stems as decoded float32, bit-identical for a 270 s song
-  with M at 44.1 kHz and with S on the song resampled to 48 kHz; same time. Peak host
-  RSS, S, 12 stems: 5 min 2.02 vs 4.57 GB, 30 min 3.07 vs 18.53 GB, 60 min 4.34 GB vs
+- Streaming output (2026-12-19/20, RTX 4090): `separate_to_files` vs `infer()` + `save()`,
+  all 12 stems as decoded float32, bit-identical for a 270 s song: S at 44.1 kHz and at
+  48 kHz on the recorded stack (torch 2.9.1+cu128, cuDNN 9.10.2); M at 44.1 kHz and S at
+  48 kHz also on torch 2.16.0+cu132; same time either way. The golden test passes on
+  main after the streaming merge. Peak host RSS (torch 2.16.0+cu132), S, 12 stems: 5 min 2.02 vs 4.57 GB, 30 min 3.07 vs 18.53 GB, 60 min 4.34 GB vs
   OOM-killed (62 GB host, other jobs running). Offline tests compare against upstream
   `Separator.separate` for short, one-window, on/off-grid, mono, 48/22.05 kHz and subset
   inputs; ablations (emit one sample early, drop the resampler's left context, drop
