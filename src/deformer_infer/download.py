@@ -141,7 +141,7 @@ def _download(ck: Checkpoint, root: Path, token) -> Path:
                                     cache_dir=str(root / "hf"), token=token))
     except (GatedRepoError, RepositoryNotFoundError) as e:
         raise CheckpointAccessError(
-            f"Hugging Face refused {ck.repo_id}/{ck.filename}. The DeFormer weights are gated: accept the "
+            f"Hugging Face refused {ck.repo_id}/{ck.filename}. If the repository is gated, accept the "
             f"access form at https://huggingface.co/{ck.repo_id}, then run `hf auth login` "
             "or pass token=/HF_TOKEN. Alternatively download the file manually and place it at "
             f"{root / ck.filename}.") from e

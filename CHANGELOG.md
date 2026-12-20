@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1 - 2026-12-20
+
+### Fixed
+
+- Clean downloads work again. Upstream super-squashed the `facebook/DeFormer` history on
+  2026-12-18, so the pinned revision `83902a63` stopped resolving and every download into
+  an empty cache failed with 404 (cached copies kept working, which hid it). The registry
+  now pins `5e8783ca`, which serves the same bytes: both SHA-256 digests and sizes are
+  unchanged. The repository is no longer gated; the docs and the access error say so,
+  and a token is still used when given.
+
 ## 0.1.0 - 2026-12-20
 
 First version.

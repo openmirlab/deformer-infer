@@ -7,11 +7,12 @@ arXiv:2612.27220) for inference only: DeFormer-S and DeFormer-M, 12 stems, CUDA 
 CPU. Upstream's reference inference needs more than 24 GB and runs out of memory on
 an RTX 4090 even for DeFormer-S; this package runs DeFormer-M in about 5 GB with
 outputs bit-identical to upstream on the recorded stack. Code and weights are
-CC BY-NC 4.0 (non-commercial); the weights are gated on Hugging Face and never
+CC BY-NC 4.0 (non-commercial); the weights download from Hugging Face (public since
+2026-12-18, gated before) and are never
 bundled. Training, adversarial fine-tuning, evaluation, datasets, MPS and MLX are
 permanently out of scope.
 
-Status: 0.1.0, released 2026-12-20, public repository (made public 2026-12-18). Selective stem decoding,
+Status: 0.1.1, released 2026-12-20, public repository (made public 2026-12-18). Selective stem decoding,
 out-of-memory guidance and streaming output (`separate_to_files`, issue 6) are done.
 
 Inference-only boundary: only `deformer/inference.py` and `deformer/model/*.py` are
