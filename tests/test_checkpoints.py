@@ -12,7 +12,7 @@ def test_shipped_config_is_packaged_and_valid():
     assert m.filename == "deformer_m.pt" and m.size_bytes == 610106807
     assert len(m.revision) == 40 and m.revision != "main"
     assert m.url.startswith("https://huggingface.co/facebook/DeFormer/resolve/" + m.revision)
-    assert m.license == "CC-BY-NC-4.0" and m.access == "gated"
+    assert m.license == "CC-BY-NC-4.0" and m.access == "public"
 
 
 def test_unknown_model():

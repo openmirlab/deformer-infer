@@ -6,18 +6,22 @@
 # `HfApi().model_info("facebook/DeFormer", files_metadata=True)` at the pinned
 # revision on 2026-12-18; both files were also downloaded and re-hashed with
 # `sha256sum` (matched). Never let `revision` float back to "main".
+#
+# 2026-12-20: upstream super-squashed `main` (commit 5e8783ca, 2026-12-18 07:07 UTC),
+# so the first pin (83902a63) no longer resolves. The new revision serves the same
+# bytes: both LFS OIDs and sizes are unchanged. The repository is no longer gated.
 
 [schema]
 version = 1
 
 [source]
 repo_id = "facebook/DeFormer"
-revision = "83902a636e70ac95decf9f8a9c9d1e02f7027bb1"
+revision = "5e8783ca563f997dc697bc10c0241a1e42d63ee7"
 url = "https://huggingface.co/facebook/DeFormer"
 license = "CC-BY-NC-4.0"
-access = "gated"
+access = "public"
 provenance = "Meta Platforms, Inc. (Or Tal, Yossi Adi); DeFormer v1.0.0 release, https://github.com/facebookresearch/DeFormer"
-updated_at = "2026-12-18"
+updated_at = "2026-12-20"
 
 [models.s]
 display_name = "DeFormer-S"

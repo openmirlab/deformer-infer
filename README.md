@@ -99,9 +99,11 @@ pip install "deformer-infer @ git+https://github.com/openmirlab/deformer-infer.g
 uv pip install "deformer-infer @ git+https://github.com/openmirlab/deformer-infer.git"
 ```
 
-The weights are gated. Accept the access form on
-[huggingface.co/facebook/DeFormer](https://huggingface.co/facebook/DeFormer)
-once, then log in with `hf auth login` (or set `HF_TOKEN`).
+The weights download from
+[huggingface.co/facebook/DeFormer](https://huggingface.co/facebook/DeFormer) on first
+use and are verified against pinned SHA-256 digests. The repository was gated at
+release and is public since 2026-12-18; if it is gated again, accept the access form
+there and log in with `hf auth login` (or set `HF_TOKEN`).
 
 ## Quick Start
 

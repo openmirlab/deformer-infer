@@ -5,7 +5,7 @@
     with DeFormerSession("m") as session:          # downloads + verifies weights once
         session.infer("song.wav").save("separated/song")
 
-Weights are CC BY-NC 4.0 (non-commercial) and gated on Hugging Face.
+Weights are CC BY-NC 4.0 (non-commercial), downloaded from Hugging Face and SHA-256 verified.
 Reads: __about__, api, session, semantics, memory, checkpoints, download, upstream.
 """
 from .__about__ import __version__
